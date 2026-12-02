@@ -1,0 +1,38 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: discort_app
+      MYSQL_USER: discort
+      MYSQL_PASSWORD: ${DISCORT_DB_PASSWORD:?Set DISCORT_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DISCORT_ROOT_PASSWORD:?Set DISCORT_ROOT_PASSWORD in .env}
+    volumes:
+      - database:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/002_features.sql:/docker-entrypoint-initdb.d/02-features.sql:ro
+      - ./database/003_accounts.sql:/docker-entrypoint-initdb.d/03-accounts.sql:ro
+      - ./database/004_platform_admin.sql:/docker-entrypoint-initdb.d/04-platform-admin.sql:ro
+      - ./database/container-grants.sql:/docker-entrypoint-initdb.d/05-grants.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --host=127.0.0.1 --user=\"$$MYSQL_USER\" discort_app --execute='SELECT 1 FROM notifications LIMIT 0'"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Discort: "Server=mysql;Database=discort_app;User ID=discort;Password=${DISCORT_DB_PASSWORD};SslMode=Preferred;"
+      Discort__PublicOrigin: ${DISCORT_PUBLIC_ORIGIN:-}
+      Discort__SecureCookies: ${DISCORT_SECURE_COOKIES:-false}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DISCORT_PORT:-5080}:8080"
+    volumes:
+      - appdata:/app/data
+volumes:
+  database:
+  appdata:

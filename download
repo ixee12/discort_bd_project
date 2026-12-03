@@ -1,9 +1,0 @@
-.git
-.env
-.local
-server/bin
-server/obj
-server/data
-server/wwwroot
-web/node_modules
-web/dist

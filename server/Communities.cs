@@ -99,6 +99,11 @@ internal static partial class Communities
         var rooms = await db.QueryAsync("""
             SELECT r.id,r.category_id,r.name,r.topic,r.room_type,r.icon_url,r.min_role_id,r.position,
                    r.slowmode_seconds,r.max_voice_users,
+                   CASE WHEN r.room_type IN ('text','announcement') THEN (
+                       SELECT m.created_at FROM messages m
+                       WHERE m.room_id=r.id AND m.deleted_at IS NULL
+                       ORDER BY m.created_at DESC LIMIT 1
+                   ) END AS last_message_at,
                    EXISTS (SELECT 1 FROM messages m WHERE m.room_id=r.id AND m.sender_id<>@me
                        AND m.deleted_at IS NULL AND m.created_at>GREATEST(COALESCE(rr.read_at,sm.joined_at),sm.joined_at)) AS unread
             FROM rooms r

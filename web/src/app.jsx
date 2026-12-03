@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Bell, ChevronDown, ChevronLeft, ChevronRight, Compass, Hash, Headphones, HeadphoneOff, House, Link2, LogIn, Megaphone,
+  Bell, ChevronDown, Compass, Hash, Headphones, HeadphoneOff, House, Link2, LogIn, Megaphone,
   Mic, MicOff, PanelLeft, PhoneOff, Plus, Search, Settings, Shield, UserRoundPlus, Users, Volume2, WifiOff, X,
 } from 'lucide-react';
 import {
-  api, Avatar, Brand, Empty, Field, IconButton, inviteCode, Loading, Notice, statusNames,
+  api, Avatar, Brand, dateLabel, Empty, Field, IconButton, inviteCode, Loading, Notice, statusNames,
   titleOf, useAction, useRealtime, useResource,
 } from './core';
 import { Chat } from './chat';
@@ -14,14 +14,35 @@ import { Dialogs } from './dialogs';
 import { useVoice, VoiceRoom } from './voice';
 import './style.css';
 
+const appearanceKey = 'discort-appearance';
+function savedAppearance() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(appearanceKey));
+    return {
+      theme: saved?.theme === 'dark' ? 'dark' : 'light',
+      accent: ['blue', 'red'].includes(saved?.accent) ? saved.accent : 'purple',
+    };
+  } catch {
+    return { theme: 'light', accent: 'purple' };
+  }
+}
+
 function App() {
   const [me, setMe] = useState(undefined);
+  const [appearance, setAppearance] = useState(savedAppearance);
   const [error, setError] = useState('');
   const [accountLink, setAccountLink] = useState(() => {
     const result = location.hash.match(/^#\/(verify|reset)\/([0-9a-f]{64})$/i);
     return result && { kind: result[1], token: result[2] };
   });
   const { data: capabilities } = useResource('/auth/capabilities');
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = appearance.theme;
+    document.documentElement.dataset.accent = appearance.accent;
+    document.querySelector('meta[name="theme-color"]').content = appearance.theme === 'dark' ? '#111114' : '#e8ebf0';
+    try { localStorage.setItem(appearanceKey, JSON.stringify(appearance)); }
+    catch { /* The selected appearance still applies to this page. */ }
+  }, [appearance]);
   async function load() {
     setError('');
     try { setMe(await api('/me', { silent: true })); }
@@ -42,7 +63,8 @@ function App() {
     actions={<button className="button button--primary" onClick={load}>Повторить</button>}>{error}</Empty></div>;
   if (me === undefined) return <div className="entry"><Loading /></div>;
   if (me === null) return <AuthScreen onLogin={setMe} emailEnabled={capabilities?.email} />;
-  return <Workspace key={me.id} me={me} setMe={setMe} emailEnabled={capabilities?.email} />;
+  return <Workspace key={me.id} me={me} setMe={setMe} emailEnabled={capabilities?.email}
+    appearance={appearance} setAppearance={setAppearance} />;
 }
 
 function AuthScreen({ onLogin, emailEnabled }) {
@@ -82,11 +104,7 @@ function AuthScreen({ onLogin, emailEnabled }) {
     <div className="auth-layout">
       <section className="auth-brand">
         <Brand />
-        <div className="auth-intro">
-          <div className="auth-art" aria-hidden="true"><span /><span /><span /><i /><b /></div>
-          <h1>Ваше место<br /> для общения</h1>
-          <p>Собирайте друзей на сервере, переписывайтесь в каналах и подключайтесь к голосу.</p>
-        </div>
+        <h1>Ваше место для общения</h1>
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
         <h2 id="auth-title">{recover ? 'Восстановление пароля' : register ? 'Создать аккаунт' : 'Войти в Discort'}</h2>
@@ -160,19 +178,20 @@ function AccountLink({ link, finish }) {
 }
 
 const home = { page: 'friends' };
-const navKey = 'discort-location';
-function savedRoute() {
+const discover = { page: 'discover' };
+function savedRoute(navKey) {
   if (location.pathname.startsWith('/join/')) return home;
   if (location.pathname === '/admin') return { page: 'admin' };
   try {
     const value = JSON.parse(sessionStorage.getItem(navKey));
     if (['friends', 'discover', 'server', 'direct', 'admin'].includes(value?.page)) return value;
-  } catch { /* Start at home with an empty history. */ }
-  return home;
+  } catch { /* Start in Discover with an empty history. */ }
+  return discover;
 }
 
-function Workspace({ me, setMe, emailEnabled }) {
-  const [route, setRoute] = useState(savedRoute);
+function Workspace({ me, setMe, emailEnabled, appearance, setAppearance }) {
+  const navKey = `discort-location:${me.id}`;
+  const [route, setRoute] = useState(() => savedRoute(navKey));
   const [modal, setModal] = useState(() => {
     const token = location.pathname.startsWith('/join/') && inviteCode(location.pathname);
     return token ? { type: 'join', code: token } : null;
@@ -221,7 +240,7 @@ function Workspace({ me, setMe, emailEnabled }) {
   }, [notice]);
   useEffect(() => {
     sessionStorage.setItem(navKey, JSON.stringify(route));
-  }, [route]);
+  }, [navKey, route]);
   useEffect(() => {
     if (room?.room_type === 'voice' && room.id !== voice.roomId) {
       setRoute(current => current.roomId === room.id ? { ...current, roomId: null } : current);
@@ -275,26 +294,30 @@ function Workspace({ me, setMe, emailEnabled }) {
           ({ discover: 'Обзор серверов', admin: 'Админ-панель' }[route.page] || 'Личное пространство')}</span>
       </div>
       <div className="topbar-actions">
-        <span className={`link-state link-state--${status}`}><i />{status === 'online' ? 'Подключено' : status === 'connecting' ? 'Подключение…' : 'Связь прервана'}</span>
+        {status !== 'online' && <span className={`link-state link-state--${status}`}><i />{status === 'connecting' ? 'Подключение…' : 'Связь прервана'}</span>}
         <IconButton icon={Bell} label={data?.unread ? `Уведомления (${data.unread})` : 'Уведомления'}
           className={data?.unread ? 'with-dot' : ''} onClick={() => open('inbox')} />
         {Boolean(me.platform_admin) && <IconButton icon={Shield} label="Админ-панель Discort"
           className={route.page === 'admin' ? 'selected' : ''} onClick={() => go({ page: 'admin' })} />}
-        <IconButton icon={Settings} label="Настройки аккаунта" onClick={() => open('profile')} />
       </div>
     </header>
-        <nav className="rail" aria-label="Серверы">
-          <button className={`rail-item rail-item--home ${['friends', 'direct'].includes(route.page) ? 'active' : ''}`}
-            title="Личное пространство" aria-label="Личное пространство" onClick={() => go(home)}><House size={21} /></button>
-          <div className="rail-divider" />
-          <ServerPages servers={data?.servers ?? []} selectedId={route.serverId} select={selectServer} />
-          <button className="rail-item rail-item--action" title="Создать сервер" aria-label="Создать сервер" onClick={() => open('create-server')}><Plus size={23} /></button>
-          <button className={`rail-item rail-item--action ${route.page === 'discover' ? 'active' : ''}`}
-            title="Обзор серверов" aria-label="Обзор серверов" onClick={() => go({ page: 'discover' })}><Compass size={22} /></button>
-        </nav>
     <div className="shell-content">
       {sidebar && <button className="mobile-shade" aria-label="Закрыть навигацию" onClick={() => setSidebar(false)} />}
       <div className={`nav-columns ${sidebar ? 'nav-columns--open' : ''}`}>
+        <nav className="rail" aria-label="Серверы">
+          <button className={`rail-item rail-item--home ${['friends', 'direct'].includes(route.page) ? 'active' : ''}`}
+            title="Личное пространство" aria-label="Личное пространство" onClick={() => go(home)}><House size={21} /></button>
+          <button className={`rail-item rail-item--action ${route.page === 'discover' ? 'active' : ''}`}
+            title="Обзор серверов" aria-label="Обзор серверов" onClick={() => go({ page: 'discover' })}><Compass size={22} /></button>
+          <button className="rail-item rail-item--action" title="Создать сервер" aria-label="Создать сервер" onClick={() => open('create-server')}><Plus size={23} /></button>
+          <div className="rail-divider" />
+          <div className="rail-server-list">
+            {data?.servers.map(item => <button key={item.id}
+              className={`rail-item rail-item--server ${route.serverId === item.id ? 'active' : ''} ${item.unread ? 'unread' : ''}`}
+              title={item.name} aria-label={item.name} aria-current={route.serverId === item.id ? 'page' : undefined}
+              onClick={() => selectServer(item.id)}><Avatar person={item} /></button>)}
+          </div>
+        </nav>
         <aside className="sidebar" aria-label={route.page === 'server' ? 'Каналы' : 'Личное пространство'}>
           {route.page === 'server' ? <>
             <div className="sidebar-head">
@@ -375,10 +398,9 @@ function Workspace({ me, setMe, emailEnabled }) {
           : server.error ? <Empty icon={Hash} title="Сервер недоступен"
               actions={<button className="button button--primary" onClick={() => go(home)}>На главную</button>}>{server.error}</Empty>
           : !serverData ? <Loading />
-          : !serverData.rooms.length ? <Empty icon={Hash} title="Нет доступных каналов" actions={serverData.access.can_manage_channels &&
-              <button className="button button--primary" onClick={() => open('room')}>Создать канал</button>} />
-          : !room ? null
-          : room.room_type === 'voice' ? room.id === voice.roomId &&
+          : !room || (room.room_type === 'voice' && room.id !== voice.roomId) ?
+            <ServerOverview data={serverData} select={selectChannel} open={open} toggleMembers={toggleMembers} />
+          : room.room_type === 'voice' ?
             <VoiceRoom key={room.id} room={room} voice={voice} members={serverData.members}
               open={open} access={serverData.access} toggleMembers={toggleMembers} />
           : <Chat key={room.id} me={me} room={room} server={serverData} version={chatVersion}
@@ -403,51 +425,59 @@ function Workspace({ me, setMe, emailEnabled }) {
     {modal && <Dialogs key={`${modal.type}-${modal.person?.id || modal.room?.id || modal.category?.id || ''}`}
       modal={modal} close={closeModal} me={me} setMe={setMe} data={data} server={serverData} version={version} emailEnabled={emailEnabled}
       refresh={refresh} selectServer={selectServer} selectDirect={selectDirect} goHome={() => go(home)}
-      signOut={signOut} notify={notify} open={open} voice={voice} />}
+      signOut={signOut} notify={notify} open={open} voice={voice} appearance={appearance} setAppearance={setAppearance} />}
     {notice && <div className="toast"><Notice success={!notice.error}>{notice.message}</Notice></div>}
   </div>;
 }
 
-function ServerPages({ servers, selectedId, select }) {
-  const viewport = useRef(null);
-  const [pageSize, setPageSize] = useState(1);
-  const [page, setPage] = useState(0);
-  useLayoutEffect(() => {
-    const node = viewport.current;
-    function measure() {
-      const slot = Number.parseFloat(getComputedStyle(node).getPropertyValue('--server-slot'));
-      setPageSize(Math.max(1, Math.floor(node.clientWidth / slot)));
-    }
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  const count = Math.max(1, Math.ceil(servers.length / pageSize));
-  const currentPage = Math.min(page, count - 1);
-  const selectedIndex = servers.findIndex(item => item.id === selectedId);
-  useEffect(() => {
-    if (selectedIndex >= 0) setPage(Math.floor(selectedIndex / pageSize));
-    else setPage(value => Math.min(value, count - 1));
-  }, [selectedIndex, selectedId, pageSize, count]);
-
-  return <div className="rail-pager">
-    <IconButton className="rail-arrow" icon={ChevronLeft} label="Предыдущая страница серверов"
-      hidden={count === 1} disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} />
-    <div className="rail-viewport" ref={viewport}>
-      <div className="rail-track" style={{ transform: `translateX(-${currentPage * 100}%)` }}>
-        {Array.from({ length: count }, (_, index) => <div className="rail-page" key={index}
-          inert={currentPage !== index} aria-label={`Страница ${index + 1} из ${count}`}>
-          {servers.slice(index * pageSize, (index + 1) * pageSize).map(item => <button key={item.id}
-            className={`rail-item ${selectedId === item.id ? 'active' : ''} ${item.unread ? 'unread' : ''}`}
-            title={item.name} aria-label={item.name} aria-current={selectedId === item.id ? 'page' : undefined}
-            onClick={() => select(item.id)}><Avatar person={item} /></button>)}
-        </div>)}
-      </div>
+function ServerOverview({ data, select, open, toggleMembers }) {
+  const { server, rooms, members, voice_participants: voiceParticipants } = data;
+  const membersById = new Map(members.map(person => [person.id, person]));
+  const recent = rooms.filter(room => room.last_message_at)
+    .sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at)).slice(0, 5);
+  const activeVoice = rooms.filter(room => room.room_type === 'voice' && voiceParticipants?.[room.id]?.length);
+  return <>
+    <div className="pane-header"><Compass size={21} /><h1>Обзор сервера</h1>
+      <div className="pane-actions"><IconButton icon={Users} label="Показать или скрыть участников" onClick={toggleMembers} /></div>
     </div>
-    <IconButton className="rail-arrow" icon={ChevronRight} label="Следующая страница серверов"
-      hidden={count === 1} disabled={currentPage === count - 1} onClick={() => setPage(currentPage + 1)} />
-  </div>;
+    <div className="page-scroll"><div className="server-overview">
+      <header className="server-overview-header">
+        <Avatar person={server} size="lg" />
+        <div><h2 className="server-name">{server.name}</h2>
+          {server.description && <p>{server.description}</p>}
+        </div>
+      </header>
+      {!rooms.length && data.access.can_manage_channels && <div>
+        <button className="button button--primary" onClick={() => open('room')}>Создать канал</button>
+      </div>}
+      <div className="server-overview-sections">
+        <section>
+          <h3>Недавние сообщения</h3>
+          {!recent.length ? <p className="muted">{rooms.length ? 'Пока нет сообщений в доступных каналах.' : 'Нет доступных каналов.'}</p> :
+            <ul>{recent.map(room => <li key={room.id}>
+              <button className="list-row server-overview-channel" onClick={() => select(room)}>
+                {room.room_type === 'announcement' ? <Megaphone size={16} /> : <Hash size={16} />}
+                <span>{room.name}{Boolean(room.unread) && <i className="unread-dot" aria-label="Непрочитанные сообщения" />}</span>
+                <time dateTime={room.last_message_at}>{dateLabel(room.last_message_at)}</time>
+              </button>
+            </li>)}</ul>}
+        </section>
+        <section>
+          <h3>Сейчас в голосе</h3>
+          {!activeVoice.length ? <p className="muted">Голосовые каналы пока пусты.</p> :
+            <ul>{activeVoice.map(room => <li key={room.id}>
+              <button className="list-row server-overview-channel" onClick={() => select(room)}>
+                <Volume2 size={16} /><span>{room.name}</span><small>{voiceParticipants[room.id].length} в голосе</small>
+              </button>
+              <ul className="server-overview-people">{voiceParticipants[room.id].map(({ user_id }) => {
+                const person = membersById.get(user_id);
+                return person && <li key={user_id}><Avatar person={person} size="xs" />{titleOf(person)}</li>;
+              })}</ul>
+            </li>)}</ul>}
+        </section>
+      </div>
+    </div></div>
+  </>;
 }
 
 function ChannelList({ data, roomId, select, open, voiceId }) {
@@ -459,12 +489,12 @@ function ChannelList({ data, roomId, select, open, voiceId }) {
     const rooms = data.rooms.filter(room => room.category_id === category.id);
     if (!rooms.length && !data.access.can_manage_channels) return null;
     return <div className="side-group" key={category.id || 'other'}>
-      <div className="side-label"><span>{category.name}</span>
+      <div className="side-label side-label--category"><span>{category.name}</span>
         {data.access.can_manage_channels && <>
-          {category.id && <IconButton icon={Settings} size={13} label={`Настроить категорию ${category.name}`}
-            onClick={() => open('category', { category })} />}
           <IconButton icon={Plus} size={15} label={`Добавить канал в ${category.name}`}
             onClick={() => open('room', { category })} />
+          {category.id && <IconButton className="category-settings" icon={Settings} size={13} label={`Настроить категорию ${category.name}`}
+            onClick={() => open('category', { category })} />}
         </>}
       </div>
       {rooms.map(room => {
@@ -506,7 +536,7 @@ function MemberGroup({ title, people, roles, open }) {
   return <div className="member-group"><div className="side-label">{title}</div>
     {people.map(person => <button className="member" key={person.id} onClick={() => open('member', { person })}>
       <Avatar person={person} size="sm" presence />
-      <span><strong>{titleOf(person)}</strong><small style={{ color: roles?.find(role => role.id === person.role_id)?.color }}>
+      <span><strong>{titleOf(person)}</strong><small style={{ '--role-color': roles?.find(role => role.id === person.role_id)?.color }}>
         {roles?.find(role => role.id === person.role_id)?.name}{person.muted ? ' · Мут' : ''}
       </small></span>
     </button>)}

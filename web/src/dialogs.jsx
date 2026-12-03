@@ -290,6 +290,20 @@ function FindFriend({ open, version }) {
   </div>;
 }
 
+function ProfileHeader({ person, showStatus = false }) {
+  const banner = person.banner_url;
+  return <div>
+    {banner && <img className="profile-banner" src={banner} alt="" />}
+    <div className={`member-profile${banner ? ' member-profile--banner' : ''}`}>
+      <Avatar person={person} size="xl" presence />
+      <div>
+        <h3>{titleOf(person)}</h3>
+        <p>@{person.username}{showStatus && ` · ${statusNames[person.status] || 'Не в сети'}`}</p>
+      </div>
+    </div>
+  </div>;
+}
+
 function Member({ modal, data, me, server, close, open, refresh, selectDirect }) {
   const person = server?.members.find(item => item.id === modal.person.id) || modal.person;
   const relation = data?.friends.find(item => item.id === person.id);
@@ -305,9 +319,7 @@ function Member({ modal, data, me, server, close, open, refresh, selectDirect })
     run(async () => { await put(`/friends/${person.id}/${action}`, {}); refresh(); close(); });
   }
   return <div className="stack">
-    {person.banner_url && <img className="profile-banner" src={person.banner_url} alt="" />}
-    <div className="member-profile"><Avatar person={person} size="xl" presence />
-      <div><h3>{titleOf(person)}</h3><p>@{person.username} · {statusNames[person.status] || 'Не в сети'}</p></div></div>
+    <ProfileHeader person={person} showStatus />
     {person.bio && <p className="bio">{person.bio}</p>}
     {self ? <button className="button button--primary" onClick={() => open('profile')}>Настройки профиля</button> :
       <div className="button-row">
@@ -388,7 +400,7 @@ function Inbox({ close, version, refresh, selectServer, selectDirect, open, data
   </div>;
 }
 
-function Profile({ me, setMe, data, refresh, signOut, notify, open, emailEnabled, voice }) {
+function Profile({ me, setMe, data, refresh, signOut, notify, open, emailEnabled, voice, appearance, setAppearance }) {
   const [tab, setTab] = useState('profile');
   const [avatar, setAvatar] = useState(me.avatar_url);
   const [banner, setBanner] = useState(me.banner_url);
@@ -409,17 +421,27 @@ function Profile({ me, setMe, data, refresh, signOut, notify, open, emailEnabled
   const plan = data?.subscription;
   const statuses = { active: 'Активна', trial: 'Пробный период', expired: 'Истекла', cancelled: 'Отменена' };
   return <div className="stack">
-    <div className="tabs profile-tabs">{[['profile', 'Профиль'], ['voice', 'Голос и звук'], ['security', 'Пароль'], ['plan', 'Подписка']].map(([id, text]) =>
+    <div className="tabs profile-tabs">{[['profile', 'Профиль'], ['appearance', 'Внешний вид'], ['voice', 'Голос и звук'], ['security', 'Пароль'], ['plan', 'Подписка']].map(([id, text]) =>
       <button className={id === tab ? 'selected' : ''} key={id} onClick={() => { setTab(id); setError(''); setFieldErrors({}); }}>{text}</button>)}</div>
     {tab === 'voice' && <VoiceSettings voice={voice} />}
+    {tab === 'appearance' && <div className="form-grid">
+      <Field label="Тема"><select value={appearance.theme} onChange={event => {
+        setAppearance({ ...appearance, theme: event.target.value });
+      }}>
+        <option value="dark">Тёмная</option><option value="light">Светлая</option>
+      </select></Field>
+      <Field label="Акцентный цвет"><select value={appearance.accent} onChange={event => {
+        setAppearance({ ...appearance, accent: event.target.value });
+      }}>
+        <option value="purple">Фиолетовый</option><option value="blue">Синий</option><option value="red">Красный</option>
+      </select></Field>
+    </div>}
     {tab === 'profile' && <form className="stack" onInput={clearFieldError} onSubmit={event => {
       const values = formValues(event);
       setFieldErrors({});
       run(async () => { setMe(await put('/me', { ...values, avatar_url: avatar, banner_url: banner })); refresh(); notify('Профиль сохранён'); });
     }}>
-      {banner && <img className="profile-banner" src={banner} alt="" />}
-      <div className="member-profile"><Avatar person={{ ...me, avatar_url: avatar }} size="xl" presence />
-        <div><h3>{titleOf(me)}</h3><p>@{me.username}</p></div></div>
+      <ProfileHeader person={{ ...me, avatar_url: avatar, banner_url: banner }} />
       <Field label="Отображаемое имя" error={fieldErrors.display_name}><input name="display_name" maxLength={64} required defaultValue={me.display_name} /></Field>
       <Field label="О себе"><textarea name="bio" maxLength={500} rows={3} defaultValue={me.bio || ''} /></Field>
       <Field label="Статус"><select name="status" defaultValue={me.status}>{Object.entries(statusNames).map(([id, text]) =>

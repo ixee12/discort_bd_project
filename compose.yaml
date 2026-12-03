@@ -14,6 +14,7 @@ services:
       - ./database/003_accounts.sql:/docker-entrypoint-initdb.d/03-accounts.sql:ro
       - ./database/004_platform_admin.sql:/docker-entrypoint-initdb.d/04-platform-admin.sql:ro
       - ./database/container-grants.sql:/docker-entrypoint-initdb.d/05-grants.sql:ro
+      - ./database/005_message_retention.sql:/docker-entrypoint-initdb.d/06-message-retention.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --host=127.0.0.1 --user=\"$$MYSQL_USER\" discort_app --execute='SELECT 1 FROM notifications LIMIT 0'"]
       interval: 4s

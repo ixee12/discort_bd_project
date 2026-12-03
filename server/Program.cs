@@ -39,6 +39,7 @@ builder.Services.AddSingleton(new AccountMail(config, dataPath));
 builder.Services.AddSingleton<Presence>();
 builder.Services.AddSingleton<Voice>();
 builder.Services.AddSingleton<Events>();
+builder.Services.AddHostedService<MessageRetention>();
 builder.Services.AddSingleton<IPasswordHasher<string>, PasswordHasher<string>>();
 builder.Services.AddDataProtection().SetApplicationName("Discort")
     .PersistKeysToFileSystem(Directory.CreateDirectory(Path.Combine(dataPath, "keys")));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bell, Copy, CreditCard, Headphones, Link2, LogOut, Mail, Mic, Search, Shield, UserRound, X } from 'lucide-react';
 import {
   api, Avatar, dateLabel, Empty, Field, IconButton, ImageField, inviteCode, Loading, Modal, Notice,
-  post, put, remove, statusNames, titleOf, useAction, useResource,
+  post, put, remove, retentionLabels, statusNames, titleOf, useAction, useResource,
 } from './core';
 import { VoiceSettings } from './voice';
 
@@ -170,6 +170,7 @@ function Room({ modal, server, data, close, open, refresh, selectServer }) {
         ...values, room_type: type, category_id: values.category_id || null, icon_url: icon,
         min_role_id: Number(values.min_role_id), position: Number(values.position),
         slowmode_seconds: optionalNumber(values.slowmode_seconds) || 0, max_voice_users: optionalNumber(values.max_voice_users),
+        retention_seconds: Number(values.retention_seconds ?? 0),
       };
       if (room) await put(`${path}/${room.id}`, body);
       else {
@@ -197,6 +198,11 @@ function Room({ modal, server, data, close, open, refresh, selectServer }) {
         type="number" min={1} max={8} defaultValue={room?.max_voice_users ?? ''} /></Field> :
         <Field label="Медленный режим, сек."><input name="slowmode_seconds" type="number" min={0} max={21600}
           defaultValue={room?.slowmode_seconds ?? 0} /></Field>}
+      {type === 'text' && <Field label="Автоудаление сообщений" hint="Срок применяется к новым сообщениям.">
+        <select name="retention_seconds" defaultValue={room?.retention_seconds ?? 0}>
+          {Object.entries(retentionLabels).map(([seconds, label]) => <option key={seconds} value={seconds}>{label}</option>)}
+        </select>
+      </Field>}
       <ImageField label="Иконка канала" value={icon} onChange={setIcon} round />
     </div>
     {error && <Notice>{error}</Notice>}

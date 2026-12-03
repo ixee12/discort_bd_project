@@ -40,6 +40,9 @@ export const remove = (path) => api(path, { method: 'DELETE' });
 
 export const titleOf = (item) => item?.nickname || item?.display_name || item?.name || item?.username || '';
 export const statusNames = { online: 'В сети', idle: 'Отошёл', dnd: 'Не беспокоить', offline: 'Не в сети' };
+export const retentionLabels = {
+  0: 'Выключено', 30: '30 секунд', 300: '5 минут', 900: '15 минут', 3600: '1 час', 86400: '24 часа',
+};
 
 export function Avatar({ person, size = 'md', presence = false }) {
   const name = titleOf(person) || '?';

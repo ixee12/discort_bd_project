@@ -153,6 +153,9 @@ try {
         Assert-NativeSuccess 'Importing database/004_platform_admin.sql'
     }
 
+    & $mysql "--defaults-file=$adminConfig" '--execute=source database/005_message_retention.sql'
+    Assert-NativeSuccess 'Importing database/005_message_retention.sql'
+
     $url = "http://127.0.0.1:$AppPort"
     $env:ConnectionStrings__Discort = "Server=127.0.0.1;Port=$DbPort;Database=discort_app;User ID=discort;Password=$appPassword;SslMode=Preferred;"
     if ($AdminUsername) {

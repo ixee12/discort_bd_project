@@ -122,8 +122,10 @@ internal static partial class Messages
                     throw new ApiError(400, "Ответ возможен на сообщение из текущего канала.");
 
                 await db.ExecuteAsync("""
-                    INSERT INTO messages (id,room_id,sender_id,reply_to_id,content)
-                    VALUES (@messageId,@id,@me,@reply,@body)
+                    INSERT INTO messages (id,room_id,sender_id,reply_to_id,content,expires_at)
+                    SELECT @messageId,id,@me,@reply,@body,
+                           TIMESTAMPADD(SECOND, NULLIF(retention_seconds,0), CURRENT_TIMESTAMP(3))
+                    FROM rooms WHERE id=@id
                     """, new { messageId, id, me, reply, body }, tx);
                 if (file is not null)
                 {

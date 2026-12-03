@@ -98,7 +98,7 @@ internal static partial class Communities
             """, new { id });
         var rooms = await db.QueryAsync("""
             SELECT r.id,r.category_id,r.name,r.topic,r.room_type,r.icon_url,r.min_role_id,r.position,
-                   r.slowmode_seconds,r.max_voice_users,
+                   r.slowmode_seconds,r.max_voice_users,r.retention_seconds,
                    CASE WHEN r.room_type IN ('text','announcement') THEN (
                        SELECT m.created_at FROM messages m
                        WHERE m.room_id=r.id AND m.deleted_at IS NULL
@@ -295,6 +295,9 @@ internal static partial class Communities
         var minRole = Range(form.MinRoleId ?? 4, 1, 4, "Минимальная роль");
         var position = Range(form.Position ?? 0, 0, 100000, "Позиция");
         var slow = Range(form.SlowmodeSeconds ?? 0, 0, 21600, "Медленный режим");
+        int? retention = type == "text" ? form.RetentionSeconds : 0;
+        if (retention is not (null or 0 or 30 or 300 or 900 or 3600 or 86400))
+            throw new ApiError(400, "Выберите доступный срок автоудаления сообщений.");
         int? capacity = type == "voice" && form.MaxVoiceUsers is int count ? Range(count, 1, 8, "Лимит голоса") : null;
         var icon = Uploads.ImageUrl(form.IconUrl);
         await using var db = await store.Open();
@@ -310,13 +313,14 @@ internal static partial class Communities
             }
             return await db.ExecuteAsync(creating ? """
                 INSERT INTO rooms (id,server_id,category_id,created_by,name,topic,room_type,
-                                   min_role_id,position,slowmode_seconds,max_voice_users,icon_url)
-                VALUES (@id,@serverId,@category,@me,@name,@topic,@type,@minRole,@position,@slow,@capacity,@icon)
+                                   min_role_id,position,slowmode_seconds,max_voice_users,icon_url,retention_seconds)
+                VALUES (@id,@serverId,@category,@me,@name,@topic,@type,@minRole,@position,@slow,@capacity,@icon,COALESCE(@retention,0))
                 """ : """
                 UPDATE rooms SET category_id=@category,name=@name,topic=@topic,room_type=@type,min_role_id=@minRole,
-                       position=@position,slowmode_seconds=@slow,max_voice_users=@capacity,icon_url=@icon
+                       position=@position,slowmode_seconds=@slow,max_voice_users=@capacity,icon_url=@icon,
+                       retention_seconds=COALESCE(@retention,retention_seconds)
                 WHERE id=@id AND server_id=@serverId
-                """, new { id, serverId, category, me, name, topic, type, minRole, position, slow, capacity, icon }, tx);
+                """, new { id, serverId, category, me, name, topic, type, minRole, position, slow, capacity, icon, retention }, tx);
         });
         if (!creating) await voice.RecheckServer(serverId);
         await events.Server(db, serverId);
@@ -376,7 +380,7 @@ internal static partial class Communities
         string? IconUrl, string? BannerUrl, int? MemberLimit);
     private sealed record CategoryForm(string? Name, int? Position);
     private sealed record RoomForm(string? Name, string? Topic, string? RoomType, string? CategoryId,
-        int? MinRoleId, int? Position, int? SlowmodeSeconds, int? MaxVoiceUsers, string? IconUrl);
+        int? MinRoleId, int? Position, int? SlowmodeSeconds, int? MaxVoiceUsers, string? IconUrl, int? RetentionSeconds);
     private sealed record NotificationForm(string? Level);
     private sealed record NicknameForm(string? Nickname);
 }

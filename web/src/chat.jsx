@@ -3,7 +3,7 @@ import {
   Download, File, Hash, Megaphone, MessageCircle, Paperclip, Pencil, Pin, Plus,
   Reply, Send, SmilePlus, Trash2, Users, X,
 } from 'lucide-react';
-import { api, Avatar, dateLabel, Empty, IconButton, Loading, Notice, post, put, remove, statusNames, titleOf } from './core';
+import { api, Avatar, dateLabel, Empty, IconButton, Loading, Notice, post, put, remove, retentionLabels, statusNames, titleOf } from './core';
 
 const emoji = ['👍', '❤️', '🔥', '😂', '🎉', '👀'];
 const timeOptions = { hour: '2-digit', minute: '2-digit' };
@@ -161,7 +161,9 @@ export function Chat({ me, room, server, friend, version, refreshChat, onRead, o
   }
   const title = friend ? titleOf(friend) : room.name;
   const HeadingIcon = room?.room_type === 'announcement' ? Megaphone : Hash;
-  const subtitle = friend ? statusNames[friend.status] : room.topic;
+  const retention = friend ? 86400 : room.retention_seconds;
+  const subtitle = [friend ? statusNames[friend.status] : room.topic,
+    retention > 0 ? `Автоудаление: ${retentionLabels[retention]}` : null].filter(Boolean).join(' · ');
   return <div className="chat-pane">
     <div className="pane-header">
       {friend ? <Avatar person={friend} size="sm" presence /> :
